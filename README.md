@@ -1,9 +1,10 @@
 ﻿# The LEAF Object Format Experiment
 
 The `LEAF` is a shorten form of "Little-Enchanted" Application Format, the experimental
-object module format designed for [Тоска](https://github.com/AlexeyTolstopyatov/tosk) 
-operating system. 
+object module format designed for [Тоска](https://github.com/AlexeyTolstopyatov/tosk) operating system. 
 
+LEAF represents a fat binary concept - the program which could be run with various
+CPU ISA or OS.
 The main idea of given project - to recompile all knowledge base about Windows NT 
 runtime mechanics and _produce_ platform-independent container, which not includes 
 rich operating system features if it doesn't need at all.
@@ -15,64 +16,60 @@ rich operating system features if it doesn't need at all.
 
 ## LEAF File Layout
 
-The LEAF OFMT presents two main structures for various user targets.
-The `LOAD(+FILE)` and `LINK` header sections. So, the all necessary image information
+The LEAF OMF presents two main structures for various user targets.
+The `FILE+LOAD[]` and `LINK` header sections. So, the all necessary image information
 which needs to be resolved at the load-time/run-time presented in the `LOAD` structure
 And all user data needed for reverse engineering or deep analytics presented in the `LINK`
 section.
 
 ```
-┌────────────────────────┐
-│ FILE header section  │
-├────────────────────────┤
-│ LOAD header section  │
-├────────────────────────┤
-│ LINK header section  │
-│ and LINK strings     │
-├────────────────────────┤
-│   SECTION TABLE      │
-│ RELOCACTION BLOCKS   │
-├────────────────────────┤
-│ 00 01 FF 4D D6 90 20 │
-│ 33 00 00 03 00 04 FF │
-│ 56 09 DA F0 0B CC 3C │
-├────────────────────────┤
-│ 03 00 05 DD 0A 5F 4D │
-├────────────────────────┤
-│  .export section     │
-├────────────────────────┤
-|  .import section     │
-├────────────────────────┤
-├────────────────────────┤
-│ ???                  │ Under construction
-└────────────────────────┘
+┌───────────────────────┐ ┐
+│  FILE section header  │ │ 
+├──────┬──────┬──────┬──┤ ├ Resident header
+│ LOAD | LOAD | LOAD |  │ │ 
+├──────┴──────┴──────┴──┤ ┘┐
+│  LINK header section  │  │ Non-resident header
+│  metadata table       │  │ (will ignored by loader)
+├─────────┬─────────┬───┤  │ 
+│ TOOLKIT │ STRINGS │ 0 │  │ And File metadata (LINK_HEADER pointers)
+├─────────┴─────────┴───┤ ─┘
+│    SECTION TABLE      │ 
+├─────┬─────┬─────┬─────┤
+│ RLC │ RLC │ RLC │ RLC │
+├─────┴─────┴─────┴─────┤
+│ 33 00 00 03 00 04 FF  │ 
+│ 00 01 FF 4D D6 90 20  │ File Section bytes
+│ 56 09 DA F0 0B CC 3C  │
+├───────────────────────┤  
+│ 03 00 05 DD 0A 5F 4D  │ File section bytes
+├───────────────────────┤
+└───────────────────────┘
 ```
 
 ## What does the loader need?
 
-At the moment of 1.0.1(.16) revision the solution about loader was the next.
+At the moment of 2.0 revision the solution about loader was the next.
 The loader must know 
  - The program image location;
+ - Target ABI flag
+ - Target Platform flag
  - Addresses what loader is need to fix-up (or relocate);
  - Maximum machine word size;
  - Address of the entry point;
- - Section table details;
+ - Section table offset
 
 To know more see [leaf.zig](src/leaf.zig).
 
 ## What does linker tell?
 
 Linker section tells more details about executable image, for example
- - Internal Module name
- - Registered operating system integer
- - ABI integer tag
- - Operating system version
  - File version
  - OFMT version
- - OEM info (optional)
+ - OEM masked or unmasked information (optional)
  - Module description
  - Toolchain count (optional)
  - Toolchain array (optional)
+ - String table
 
 Fields without `(optional)` are mandatory and fills by the lead linker 
 (in this repository). Using a special `link.zig.zon` instead of command line infernal interface
@@ -111,13 +108,24 @@ relocates huge process structures. This is not optimal solution for a poor stude
 
 ## Why not Executable/Linkable Format?
 
-Good question. The ELF object module format was developed by many years and become
-an icon of embedded systems. Many of Unix-like operating systems already use it.
+Is it possible to embed various binaries into one?
+Fat ELF is just a container which has various executable images.
+I accept to take an alternative point of view about it.
+
+Instead of Fat ELF format the LEAF format tries to combine all program sections
+and metadata as it possible to trim the image size on the disk and in OS memory.
+This is a second goal of my research. Diagrams of results will be published here but
+significantly later.
+
+So, the ELF object/image format was developed by many years and become
+an icon for embedded systems. Many of Unix-like operating systems already use it.
 But many legacy code and unused features are stays in the ELF. 
-For example the physical addresses of every segment are unused in the modern OSes
+
+Example of it are the physical addresses. 
+The `e_physaddr` value of every segment are unused in the modern OSes
 So extremely needed details might be skipped during the linking stage 
 (unknown ABI flag or always-togged-SystemV-ABI flag).
 
-Being honest, the ELF format is a main format which inspire me to make an experiment
+Being honest, the ELF is so good that this format which inspire me to make an experiment
 because of lightweight loader modules (for a freestanding ELF64 bin-s.) and 
 `.comment`, `.ctor/dtor` sections instead of Visual Studio embeddings.
