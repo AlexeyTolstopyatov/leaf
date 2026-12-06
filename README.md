@@ -37,6 +37,12 @@ section.
 ├─────┬─────┬─────┬─────┤
 │ RLC │ RLC │ RLC │ RLC │
 ├─────┴─────┴─────┴─────┤
+│  ENTRY TABLE SECTION  │ .export.x86
+├───────────────────────┤ 
+│  ENTRY TABLE SECTION  │ .export.aarch32
+├───────────────────────┤
+│  ENTRY TABLE SECTION  │ .export.aarch64 
+├───────────────────────┤
 │ EA 00 00 03 00 00 00  │ 
 │ 00 FC CD 20 D6 90 20  │ File Section bytes
 │ 56 53 54 F0 0B CC C3  │ Program text for IA32 ISA
@@ -59,9 +65,9 @@ that's why after loading it you get next file layout
 │ LOAD | LOAD | LOAD |  │ │ 
 ├──────┴──────┴──────┴──┤ ┘
 │    SECTION TABLE      │ 
-├─────┬─────┬─────┬─────┤
-│ RLC │ RLC │ RLC │ RLC │ 
-├─────┴─────┴─────┴─────┤
+├───────────────────────┤
+│  ENTRY TABLE SECTION  │ .export.aarch32
+├───────────────────────┤
 │ 33 00 00 03 00 04 FF  │ 
 │ 00 01 FF 4D D6 90 20  │ File Section bytes for AArch32
 │ 56 09 DA F0 0B CC 3C  │

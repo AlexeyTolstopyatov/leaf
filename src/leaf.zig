@@ -23,12 +23,15 @@
 /// The program image must be a just program image and the metadata of it declared single time. 
 pub const File = extern struct {
     magic: u32,
+    version: Version,
     module: ModuleType,
-    flags: ModuleFlags, 
+    flags: ModuleFlags,
     loads_count: u16,
+    sections_count: u16,
+    _reserved: u16 = 0, // header_flags?
     sections_offset: u32,
     link_offset: u32,
-    
+    _pad: u32 = 0,
     pub const MAGIC: u32 = 0x4C454146;
     pub const LEAF_VERSION: Version = .{
         .major = 2, 
@@ -47,17 +50,16 @@ pub const File = extern struct {
 
 /// Image behaviour flags. Orthogonal to Module kind.
 pub const ModuleFlags = packed struct(u8) {
-    /// Code is position-independent Relocation table is missing.
-    /// Loader may place image at any base without touching it
-    no_relocs: bool = false,
+    /// Code is position-dependent Relocation table is presented.
+    has_relocs: bool = false,
     /// Image has a valid relocation table and can be rebased
-    pie_capable: bool = false,
+    can_rebase: bool = false,
     /// Image must be loaded at image base. Overrides address randomizing
     fixed_base: bool = false,
     /// Image carries a valid signature section (required by HVCI-style checks)
-    signed: bool = false,
+    has_sign: bool = false,
     /// Image carries debug info in a section marked `Kind.Debug`
-    debug_info: bool = false,
+    has_debug: bool = false,
     
     _reserved: u3 = 0,
 };
@@ -68,26 +70,15 @@ pub const ModuleFlags = packed struct(u8) {
 /// The `FILE_HEADER->loads_count` defines the count of `LOAD_HEADER` structures count which
 /// will be followed directly by the file header.
 pub const Load = extern struct {
-    /// Required CPU instruction set architecture
     cpu: Architecture,
-    /// Application binary interface enum flag
-    abi: Abi, 
-    /// Target Platform  
+    abi: Abi,
     platform: Platform,
-    /// Minimal version of Platform
+    _reserved: u16 = 0,
     platform_version: Version,
-    /// Count of file sections
-    sections_count: u16,
-    /// If image is fixed-base marked, that field defines a 
-    /// virtual address which will be a start of program image location
-    /// in operating virtual system memory
     base_ptr: u32,
-    /// Virtual address of base relocations table
-    relocs_ptr: u32,
-    reloc_count: u32,
-    /// Virtual address of `_start` procedure. In another words
-    /// this is a location of program entry point or library initialization procedure in memory
-    entry_ptr: u32
+    entry_ptr: u32,
+    relocs_offset: u32,
+    relocs_size: u32,
 };
 
 pub const Architecture = enum(u16) {
@@ -169,8 +160,7 @@ pub const Link = extern struct {
     tools_count: u32,
     /// Offset to the `Tool` structures array from the beginning of file
     tools_offset: u32,
-    /// Offset to the string pool (or a string table)
-    strings_offset: u32,
+    _reserved: u32,
     /// Any Manufacturer last words.
     oem_info: [16]u8
 };
@@ -221,13 +211,11 @@ pub const Section = extern struct {
         Runtime = 2,  // loaded first, before entry
         Deinit = 3,   // destructor code/data
         Debug = 4,    // not mapped at runtime
-        Signature = 5,// Must be present in Drivers 
+        Signature = 5,// Must be present in Drivers
+        Export = 9,   // Export section (bundles array)
+        Import = 7,   // Import section (bundles array)
+        Exception = 6,// Exception handler pages
     };
-};
-
-pub const ExportType = enum(u8) {
-    Code = 0,
-    Data = 1,
 };
 
 pub const RelocationBundle = packed struct {
@@ -241,7 +229,6 @@ pub const RelocationBundle = packed struct {
 pub const Relocation = packed struct(u16) {
     offset: u12,
     kind: Kind,
-    
     pub const Kind = enum(u4) {
         /// Block 32/64 bit alignment
         Alignment = 0,
@@ -288,7 +275,7 @@ fn is_linear(t: type) bool {
 
 test "FILE_HEADER" {
     // 1/1 leaf.test.FILE_HEADER...
-    // leaf.File: 0x10/16 bytes
+    // leaf.File: 0x20/32 bytes
     // OK
     // All 1 tests passed.
     try testing.expect(is_linear(File));
