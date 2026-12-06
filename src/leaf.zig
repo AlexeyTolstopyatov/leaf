@@ -6,35 +6,9 @@
 // @machine: atvlg
 // @creator: atolstopyatov20178@vk.com
 //
-//!
-//! Expecting file layout
-//! ```text
-//! ┌───────────────────────┐ ┐
-//! │  FILE section header  │ │ 
-//! ├──────┬──────┬──────┬──┤ ├ Resident header
-//! │ LOAD | LOAD | LOAD |  │ │ 
-//! ├──────┴──────┴──────┴──┤ ┘
-//! │  LINK header section  │ Non-resident header
-//! │  metadata table       │ (will ignored by loader)
-//! ├─────────┬─────────┬───┤
-//! │ TOOLKIT │ STRINGS │ 0 │ File metadata (LINK_HEADER pointers)
-//! ├─────────┴─────────┴───┤
-//! │    SECTION TABLE      │ 
-//! ├─────┬─────┬─────┬─────┤
-//! │ RLC │ RLC │ RLC │ RLC │
-//! ├─────┴─────┴─────┴─────┤
-//! │ 00 01 FF 4D D6 90 20  │ File Section bytes
-//! │ 33 00 00 03 00 04 FF  │ 
-//! │ 56 09 DA F0 0B CC 3C  │
-//! ├───────────────────────┤  
-//! │ 03 00 05 DD 0A 5F 4D  │ File section bytes
-//! ├───────────────────────┤
-//! └───────────────────────┘
-//! ```
-//! 
+//! LEAF format revision 2,0
 //! The `_offset` postfix fields are file offset values
 //! The `_ptr` postfix fields are virtual offsets what depend on the `LOAD::base`
-//! 
 
 /// Platform-independent part of the LEAF header is a FILE_HEADER.
 /// Lives at the beginning of file. Fills strictly in Little Endian ordering.
@@ -48,12 +22,12 @@
 /// or forgotten W3 (see WIN386.EXE) of two independent programs. 
 /// The program image must be a just program image and the metadata of it declared single time. 
 pub const File = extern struct {
-    magic: u32,           // 4
-    module: ModuleType,   // 1
-    flags: ModuleFlags,   // 1 
-    loads_count: u16,     // 2
-    sections_offset: u32, // 4
-    link_offset: u32,     // 4 offset to the LINK section.
+    magic: u32,
+    module: ModuleType,
+    flags: ModuleFlags, 
+    loads_count: u16,
+    sections_offset: u32,
+    link_offset: u32,
     
     pub const MAGIC: u32 = 0x4C454146;
     pub const LEAF_VERSION: Version = .{
@@ -66,7 +40,7 @@ pub const File = extern struct {
     pub fn testMagic(m: u32) bool {
         return m == MAGIC;
     }
-    pub fn testOfmtVersion(m: Version) bool {
+    pub fn testVersion(m: Version) bool {
         return Version.eql(m, LEAF_VERSION);
     }
 };
@@ -98,19 +72,22 @@ pub const Load = extern struct {
     cpu: Architecture,
     /// Application binary interface enum flag
     abi: Abi, 
+    /// Target Platform  
     platform: Platform,
+    /// Minimal version of Platform
     platform_version: Version,
+    /// Count of file sections
     sections_count: u16,
     /// If image is fixed-base marked, that field defines a 
     /// virtual address which will be a start of program image location
     /// in operating virtual system memory
-    image_base: u32,
+    base_ptr: u32,
     /// Virtual address of base relocations table
     relocs_ptr: u32,
     reloc_count: u32,
     /// Virtual address of `_start` procedure. In another words
     /// this is a location of program entry point or library initialization procedure in memory
-    start_ptr: u32
+    entry_ptr: u32
 };
 
 pub const Architecture = enum(u16) {
@@ -133,10 +110,10 @@ pub const ModuleType = enum(u8) {
     /// Module doesn't load in memory,
     /// loader returns success state but does nothing after module type checking 
     Discarded = 0,
-    /// Module `start_ptr` is a necessary field in the LOAD header,
+    /// Module `entry_ptr` is a necessary field in the LOAD header,
     /// must be declared and not null.
     Executable = 1,
-    /// Module `start_ptr` is an initialization procedure pointer
+    /// Module `entry_ptr` is an initialization procedure pointer
     /// which may be missed or ignored by developers, (can be null)
     Library = 2,
     /// If module type checking resolves a driver module, the
@@ -203,7 +180,7 @@ pub const Section = extern struct {
     access: Access,
     chars: Characteristics,
     kind: Kind,
-    file_shift: u8,    // lb(8) = 3 -> (1 << 3) = 8 (1)
+    file_shift: u8,    // lb(8) = 3 -> (1 << 3) = 8
     virtual_shift: u8,
     file_size: u32,
     virtual_size: u32,
@@ -254,14 +231,49 @@ pub const ExportType = enum(u8) {
 };
 
 pub const RelocationBundle = packed struct {
+    arch: Architecture,
+    rec_count: u16,
     virtual_ptr: u32,
-    block_size: u32,
 };
-
-pub const Relocation = packed struct {
-
+/// Relocation record repeats the PE base relocation record
+/// This layout is very compact and universal (what I found ever) and
+/// might be adopted for various architectures
+pub const Relocation = packed struct(u16) {
+    offset: u12,
+    kind: Kind,
+    
+    pub const Kind = enum(u4) {
+        /// Block 32/64 bit alignment
+        Alignment = 0,
+        /// Data/Absolute pointer
+        /// Total rebase of absolute value
+        /// ```
+        /// *(u32*)ptr += delta
+        /// ```
+        Direct32 = 1,
+        /// Data/Absolute pointer
+        /// Total rebase of absolute value
+        /// ```
+        /// *(u64*)ptr += delta
+        /// ```
+        Direct64 = 2,
+        /// Relative 32-bit address uses for x86 jumps or procedure calls
+        /// ```
+        /// *(i32*)ptr += delta // applies when pages loads with different offsets
+        /// ```
+        Relative32 = 3,
+        /// AArch64 ADRP
+        /// 21-bit offset of the 4K page: [30:29]/[23:5] 
+        Page21 = 4,
+        /// AArch64 ADD / LDR imm12
+        /// The 12-bit internal offset [21:10] including page shift  
+        PageOff12 = 5,
+        /// AArch32/+Thumb2 pair uses in `MOVW`
+        Low16 = 6,
+        /// AArch32/+Thumb2 pair uses in `MOVT`
+        High16 = 7,
+    };
 };
-
 const testing = @import("std").testing;
 const debug = @import("std").debug;
 

@@ -23,7 +23,7 @@ And all user data needed for reverse engineering or deep analytics presented in 
 section.
 
 ```
-┌───────────────────────┐ ┐
+┌───────────────────────┐ ┬── 0x0000 (file begins)
 │  FILE section header  │ │ 
 ├──────┬──────┬──────┬──┤ ├ Resident header
 │ LOAD | LOAD | LOAD |  │ │ 
@@ -37,13 +37,36 @@ section.
 ├─────┬─────┬─────┬─────┤
 │ RLC │ RLC │ RLC │ RLC │
 ├─────┴─────┴─────┴─────┤
+│ EA 00 00 03 00 00 00  │ 
+│ 00 FC CD 20 D6 90 20  │ File Section bytes
+│ 56 53 54 F0 0B CC C3  │ Program text for IA32 ISA
+├───────────────────────┤  
 │ 33 00 00 03 00 04 FF  │ 
 │ 00 01 FF 4D D6 90 20  │ File Section bytes
-│ 56 09 DA F0 0B CC 3C  │
+│ 56 09 DA F0 0B CC 3C  │ Program text for AArch32 
 ├───────────────────────┤  
-│ 03 00 05 DD 0A 5F 4D  │ File section bytes
-├───────────────────────┤
+│ 03 00 05 DD 0A 5F 4D  │ File section bytes program text for AArch64
 └───────────────────────┘
+```
+
+Unlike the LEAF file the image in memory copies specially without any metadata
+that's why after loading it you get next file layout
+
+```
+┌───────────────────────┐ ┬── 0x1000 (image base_ptr
+│  FILE section header  │ │           if fixed_base flag is set)
+├──────┬──────┬──────┬──┤ ├ Resident header
+│ LOAD | LOAD | LOAD |  │ │ 
+├──────┴──────┴──────┴──┤ ┘
+│    SECTION TABLE      │ 
+├─────┬─────┬─────┬─────┤
+│ RLC │ RLC │ RLC │ RLC │ 
+├─────┴─────┴─────┴─────┤
+│ 33 00 00 03 00 04 FF  │ 
+│ 00 01 FF 4D D6 90 20  │ File Section bytes for AArch32
+│ 56 09 DA F0 0B CC 3C  │
+└───────────────────────┘
+
 ```
 
 ## What does the loader need?
