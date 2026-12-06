@@ -1,0 +1,9 @@
+﻿LEAF Object Format is dual-licensed by artifact type:
+
+  Code (src/)                 - GNU GPL v3.0 only (see src/LICENSE)
+  Specification (docs/)       - Apache License 2.0 (see docs/LICENSE)
+  Examples (*.leaf, link.zon, link.zig.zon) - Apache License 2.0
+
+SPDX identifiers are present in every source file.
+If a file lacks an SPDX header, the directory default applies.
+Contributions are accepted under the license of the file they modify.

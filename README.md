@@ -129,3 +129,16 @@ So extremely needed details might be skipped during the linking stage
 Being honest, the ELF is so good that this format which inspire me to make an experiment
 because of lightweight loader modules (for a freestanding ELF64 bin-s.) and 
 `.comment`, `.ctor/dtor` sections instead of Visual Studio embeddings.
+
+## Licensing
+
+LEAF object module format uses a split license model:
+
+- Code (`src/`, `tests/`) - GNU GPL v3.0 only. See `LICENSE`.
+- Specification (`spec/`, `docs/`) - Apache License 2.0. See `LICENSE-APACHE`.
+- Examples (`*.leaf`, `link.zon`) - Apache License 2.0.
+
+This means: anyone may implement the Leaf format, including in proprietary
+software. But improvements to *this* linker and toolchain must be shared back.
+
+See `COPYING` for the full map and `NOTICE` for attribution.

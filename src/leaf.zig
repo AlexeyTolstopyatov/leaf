@@ -1,6 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Alexey Tolstopyatov (CoffeeLake)
 //
-// CoffeeLake(c) 2026-*
-// LEAF Object Format - rev 2.0
+// LEAF Format rev 2.0
+// 
+// @machine: atvlg
+// @creator: atolstopyatov20178@vk.com
 //
 //!
 //! Expecting file layout

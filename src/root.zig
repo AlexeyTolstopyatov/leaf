@@ -1,9 +1,9 @@
-﻿//
-// CoffeeLake(c) 2026-*
-// 
+﻿// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Alexey Tolstopyatov (CoffeeLake)
+//
 // @machine: atvlg
 // @creator: atolstopyatov20178@vk.com
-// 
+//// 
 //! This file contains public API of given module... 
 //!
 //! The "Little-Enchanted" Application Format

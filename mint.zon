@@ -1,1 +1,1 @@
-.{ .width = 65, .indent = 4, .ignore = .{} }
+.{ .width = 75, .indent = 4, .ignore = .{} }

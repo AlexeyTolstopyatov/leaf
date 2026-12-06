@@ -1,6 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Alexey Tolstopyatov (CoffeeLake)
 //
-// CoffeeLake(c) 2026-*
-// 
 // @machine: atvlg
 // @creator: atolstopyatov20178@vk.com
 // 
