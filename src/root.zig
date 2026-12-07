@@ -11,13 +11,10 @@
 //! 
 //! Program header is a START structure which describe minimal information about
 //! application. 
-//!  * comptime info always placed in `_link` section.
-//!  * runtime info placed in the `_load`.
+//!  * comptime info always placed in `Link` section.
+//!  * runtime info placed in the `Load`.
 //! 
-//! The top field of `_load` module section contains CPU byte ordering test
-//!  * If `magic` value not LEAF -> test failed -> module not loadable
-//! 
-//! The type of module defined by file system extension
+//! The type of module defined by file Tosk system extension
 //!     long       8.3         type
 //!  * .leaf     (.lea)     executable
 //!  * .stickl   (.skl)     static linked library
@@ -39,7 +36,14 @@ pub const File = leaf.File;
 pub const Load = leaf.Load;
 pub const Link = leaf.Link;
 pub const Section = leaf.Section;
+pub const Relocation = leaf.Relocation;
+pub const RelocationBundle = leaf.RelocationBundle;
 pub const Tool = leaf.Tool;
 pub const ModuleType = leaf.ModuleType;
 pub const Platform = leaf.Platform;
 pub const Version = leaf.Version;
+pub const SectionCharacteristics = leaf.Section.Characteristics;
+pub const SectionAccess = leaf.Section.Access;
+pub const SectionKind = leaf.Section.Kind;
+
+pub const Linker = leaf.Link;

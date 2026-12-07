@@ -1,4 +1,6 @@
-﻿//! Export section (.export.<arch>) layout is not necessary detail of LEAF format that's
+﻿// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Alexey Tolstopyatov (CoffeeLake)
+//! Export section (.export.<arch>) layout is not necessary detail of LEAF format that's
 //! it has own file scope. 
 
 pub const ExportType = enum(u8) {

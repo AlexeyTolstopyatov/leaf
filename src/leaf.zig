@@ -75,10 +75,10 @@ pub const Load = extern struct {
     platform: Platform,
     _reserved: u16 = 0,
     platform_version: Version,
-    base_ptr: u32,
-    entry_ptr: u32,
-    relocs_offset: u32,
-    relocs_size: u32,
+    base_ptr: u32,          // 0 if ROM
+    entry_ptr: u32,         // 0 if ROM
+    relocs_offset: u32,     // 0 if ROM
+    relocs_size: u32,       // 0 if ROM
 };
 
 pub const Architecture = enum(u16) {
@@ -111,6 +111,9 @@ pub const ModuleType = enum(u8) {
     /// `ModuleFlags` must contain a `SIGNED`-bit and a special 
     /// signature must be embedded  
     Driver = 3,
+    /// Current image doesn't contain entry_ptr and relocation blocks at all
+    /// LOAD header necessary fields might be missed.
+    ROM = 4,
 };
 /// (Unused in the metadata directly) enum which defines a 
 /// unique operating system flag  
@@ -170,8 +173,8 @@ pub const Section = extern struct {
     access: Access,
     chars: Characteristics,
     kind: Kind,
-    file_shift: u8,    // lb(8) = 3 -> (1 << 3) = 8
-    virtual_shift: u8,
+    file_shift: u8,    // lb(section_alignment) = shift
+    virtual_shift: u8, // 1 << shift = section_alignment
     file_size: u32,
     virtual_size: u32,
     file_offset: u32, 
@@ -219,7 +222,7 @@ pub const Section = extern struct {
 };
 
 pub const RelocationBundle = packed struct {
-    arch: Architecture,
+    load_index: u16,
     rec_count: u16,
     virtual_ptr: u32,
 };
