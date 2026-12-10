@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Alexey Tolstopyatov (CoffeeLake)
 //
 // LEAF Format rev 2.0
-// 
+//
 // @machine: atvlg
 // @creator: atolstopyatov20178@vk.com
 //
@@ -12,15 +12,15 @@
 
 /// Platform-independent part of the LEAF header is a FILE_HEADER.
 /// Lives at the beginning of file. Fills strictly in Little Endian ordering.
-/// Because of LEAF is a fat object format, the platform-independent part 
-/// contains minimal set of characteristics which is necessary for loading process.  
-/// 
+/// Because of LEAF is a fat object format, the platform-independent part
+/// contains minimal set of characteristics which is necessary for loading process.
+///
 /// The Little endianness has chosen specially because of time check of it.
-/// 
+///
 /// I suppose that it would be better if I spent little more processor time
 /// for reading some not-native integers than have a large container like FAT ELF
-/// or forgotten W3 (see WIN386.EXE) of two independent programs. 
-/// The program image must be a just program image and the metadata of it declared single time. 
+/// or forgotten W3 (see WIN386.EXE) of two independent programs.
+/// The program image must be a just program image and the metadata of it declared single time.
 pub const File = extern struct {
     magic: u32,
     version: Version,
@@ -34,9 +34,9 @@ pub const File = extern struct {
     _pad: u32 = 0,
     pub const MAGIC: u32 = 0x4C454146;
     pub const LEAF_VERSION: Version = .{
-        .major = 2, 
-        .minor = 0, 
-        .revision = 0, 
+        .major = 2,
+        .minor = 0,
+        .revision = 0,
         .build = 0,
     };
 
@@ -60,25 +60,26 @@ pub const ModuleFlags = packed struct(u8) {
     has_sign: bool = false,
     /// Image carries debug info in a section marked `Kind.Debug`
     has_debug: bool = false,
-    
+
     _reserved: u3 = 0,
 };
 
 /// `LOAD_HEADER` is a continue of FILE_HEADER which defines a general
 /// about loading specific. Based on fat architecture contains pure 32-bit base pointer
-/// which starts a count for all virtual platform-dependent pointers 
+/// which starts a count for all virtual platform-dependent pointers
 /// The `FILE_HEADER->loads_count` defines the count of `LOAD_HEADER` structures count which
 /// will be followed directly by the file header.
 pub const Load = extern struct {
     cpu: Architecture,
     abi: Abi,
     platform: Platform,
-    _reserved: u16 = 0,
     platform_version: Version,
-    base_ptr: u32,          // 0 if ROM
-    entry_ptr: u32,         // 0 if ROM
-    relocs_offset: u32,     // 0 if ROM
-    relocs_size: u32,       // 0 if ROM
+    minimal_version: Version,
+    _reserved: u8 = 0,
+    base_ptr: u32, // 0 if ROM
+    entry_ptr: u32, // 0 if ROM
+    relocs_offset: u32, // 0 if ROM
+    relocs_size: u32, // 0 if ROM
 };
 
 pub const Architecture = enum(u16) {
@@ -95,11 +96,11 @@ pub const Architecture = enum(u16) {
 };
 
 /// Module type enum must be defined at the linkage time
-/// All zero-filled modules are defines as ImageError modules which will be 
-/// discarded immediately. 
+/// All zero-filled modules are defines as ImageError modules which will be
+/// discarded immediately.
 pub const ModuleType = enum(u8) {
     /// Module doesn't load in memory,
-    /// loader returns success state but does nothing after module type checking 
+    /// loader returns success state but does nothing after module type checking
     Discarded = 0,
     /// Module `entry_ptr` is a necessary field in the LOAD header,
     /// must be declared and not null.
@@ -108,22 +109,22 @@ pub const ModuleType = enum(u8) {
     /// which may be missed or ignored by developers, (can be null)
     Library = 2,
     /// If module type checking resolves a driver module, the
-    /// `ModuleFlags` must contain a `SIGNED`-bit and a special 
-    /// signature must be embedded  
+    /// `ModuleFlags` must contain a `SIGNED`-bit and a special
+    /// signature must be embedded
     Driver = 3,
     /// Current image doesn't contain entry_ptr and relocation blocks at all
     /// LOAD header necessary fields might be missed.
     ROM = 4,
 };
-/// (Unused in the metadata directly) enum which defines a 
-/// unique operating system flag  
+/// (Unused in the metadata directly) enum which defines a
+/// unique operating system flag
 pub const Platform = enum(u16) {
     /// Operating system specific free program image.
     Freestanding = 0,
     /// Tosk OS program image
     Tosk = 1,
     /// Quantum Circuit(s) image which executes by TSU Quantum Simulator backend
-    TsuQSimRuntime = 2
+    TsuQSimRuntime = 2,
 };
 /// Based on Microsoft versioning the Version template struct
 pub const Version = extern struct {
@@ -146,10 +147,7 @@ pub const Abi = enum(u16) {
     SystemV = 5,
 };
 
-pub const Tool  = extern struct {
-    name_offset: u32,
-    version: Version,
-};
+pub const Tool = extern struct { name_offset: u32, version: Version };
 /// LINK_HEADER defines a non-resident part of LEAF header and uses
 /// to store program image metadata "how application was made?"
 pub const Link = extern struct {
@@ -165,7 +163,7 @@ pub const Link = extern struct {
     tools_offset: u32,
     _reserved: u32,
     /// Any Manufacturer last words.
-    oem_info: [16]u8
+    oem_info: [16]u8,
 };
 
 pub const Section = extern struct {
@@ -173,11 +171,11 @@ pub const Section = extern struct {
     access: Access,
     chars: Characteristics,
     kind: Kind,
-    file_shift: u8,    // lb(section_alignment) = shift
+    file_shift: u8, // lb(section_alignment) = shift
     virtual_shift: u8, // 1 << shift = section_alignment
     file_size: u32,
     virtual_size: u32,
-    file_offset: u32, 
+    file_offset: u32,
     virtual_ptr: u32,
     name_offset: u32,
 
@@ -198,7 +196,7 @@ pub const Section = extern struct {
         discarded: bool = false,
         shared: bool = false,
         paged: bool = false,
-        cached: bool = false, 
+        cached: bool = false,
         resource: bool = false,
         _padding: u3 = 0,
 
@@ -207,17 +205,17 @@ pub const Section = extern struct {
             return c.resource and (a.write or a.execute);
         }
     };
-    /// Optional operating system hint what the goal of given section  
+    /// Optional operating system hint what the goal of given section
     pub const Kind = enum(u8) {
         Pure = 0,
-        Init = 1,     // constructor code/data
-        Runtime = 2,  // loaded first, before entry
-        Deinit = 3,   // destructor code/data
-        Debug = 4,    // not mapped at runtime
-        Signature = 5,// Must be present in Drivers
-        Export = 9,   // Export section (bundles array)
-        Import = 7,   // Import section (bundles array)
-        Exception = 6,// Exception handler pages
+        Init = 1, // constructor code/data
+        Runtime = 2, // loaded first, before entry
+        Deinit = 3, // destructor code/data
+        Debug = 4, // not mapped at runtime
+        Signature = 5, // Must be present in Drivers
+        Export = 9, // Export section (bundles array)
+        Import = 7, // Import section (bundles array)
+        Exception = 6, // Exception handler pages
     };
 };
 
@@ -253,10 +251,10 @@ pub const Relocation = packed struct(u16) {
         /// ```
         Relative32 = 3,
         /// AArch64 ADRP
-        /// 21-bit offset of the 4K page: [30:29]/[23:5] 
+        /// 21-bit offset of the 4K page: [30:29]/[23:5]
         Page21 = 4,
         /// AArch64 ADD / LDR imm12
-        /// The 12-bit internal offset [21:10] including page shift  
+        /// The 12-bit internal offset [21:10] including page shift
         PageOff12 = 5,
         /// AArch32/+Thumb2 pair uses in `MOVW`
         Low16 = 6,
@@ -269,10 +267,13 @@ const debug = @import("std").debug;
 
 /// Test functional which tells explicit memory layout
 /// (To see correct result, type must be packed!).
-/// 
+///
 /// All passed types then mark as extern to escape unexpected zig pointer alignments
 fn is_linear(t: type) bool {
-    debug.print("\r\n{s}: 0x{X}/{} bytes\r\n", .{@typeName(t), @sizeOf(t), @sizeOf(t)});
+    debug.print(
+        "\r\n{s}: 0x{X}/{} bytes\r\n",
+        .{ @typeName(t), @sizeOf(t), @sizeOf(t) },
+    );
     return (@sizeOf(t) % 0x10) == 0;
 }
 
@@ -301,7 +302,7 @@ test "SECTION_RECORD" {
     try testing.expect(is_linear(Section));
 }
 
-test "LINK_HEADER" {    
+test "LINK_HEADER" {
     // [2026-12-05T16:42:27.601Z] Running test: leaf.zig - LINK_HEADER
     // 1/1 leaf.test.LINK_HEADER...
     // leaf.Link: 0x30/48 bytes

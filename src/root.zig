@@ -1,34 +1,34 @@
-﻿// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Alexey Tolstopyatov (CoffeeLake)
 //
 // @machine: atvlg
 // @creator: atolstopyatov20178@vk.com
-//// 
-//! This file contains public API of given module... 
+////
+//! This file contains public API of given module...
 //!
 //! The "Little-Enchanted" Application Format
 //! Experimental object module format for 64-bit Tosk OS executable objects
-//! 
+//!
 //! Program header is a START structure which describe minimal information about
-//! application. 
+//! application.
 //!  * comptime info always placed in `Link` section.
 //!  * runtime info placed in the `Load`.
-//! 
+//!
 //! The type of module defined by file Tosk system extension
 //!     long       8.3         type
 //!  * .leaf     (.lea)     executable
 //!  * .stickl   (.skl)     static linked library
 //!  * .stickd   (.skd)     dynamic linked library
 //!  * .root     (.roo)     kernel extension/driver
-//! 
+//!
 //! The check value must be not null. This is a magic value
-//! which always compares with an image data at the run-time. 
-//!  * If check failed -> module not loadable 
+//! which always compares with an image data at the run-time.
+//!  * If check failed -> module not loadable
 //!
 //! LEAF images are have linear address space, because of the modern concept
 //! to virtualize all memory what the loader have. Same with PE/COFF executables,
 //! the LEAF linked images are have special `Load::base` pointer which tells a loader
-//! an image start location. 
+//! an image start location.
 //!
 const leaf = @import("leaf.zig");
 

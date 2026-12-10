@@ -1,17 +1,20 @@
-﻿// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Alexey Tolstopyatov (CoffeeLake)
 .{
-    // Link.zon isn't so structured as LEAF FILE/LOAD/LINK sections for a first time 
+    // Link.zon isn't so structured as LEAF FILE/LOAD/LINK sections for a first time
     // Metadata what will be placed in the FILE and LINK sections are located here (in root)
     // so the next details are described in separated sections because of LEAF is a fat executable
     //
-    // This file represents a listing of detailed linker setup, some of fields here are 
-    // optional, see minimal.zig.zon file to know necessary fields of linker script 
+    // This file represents a listing of detailed linker setup, some of fields here are
+    // optional, see minimal.zig.zon file to know necessary fields of linker script
     .name = "init.leaf",
     .description = "Tosk OS Init Module",
     .type = .Executable,
+    .platform = .Tosk,
+    .platform_version = "1.16",
+    .minimal_version = "1.16",
     .flags = .{ // Flags{} might be ?bool contained struct
-        .has_relocs = true, 
+        .has_relocs = true,
         .can_rebase = false,
         .fixed_base = true,
         .has_sign = false,
@@ -21,38 +24,38 @@
     .objects = "./out/*uni*.obj",
     // Also you can embed binary resources in various sections
     // Sections which are located here will be added by the stack mechanics
-    // after all resolved 
+    // after all resolved
     .resources = .{
         .{ .name = ".font", .path = "./ibmvga_8x8.bin" },
-        .{ .name = ".logo", .path = "./bitmap.bin" }
+        .{ .name = ".logo", .path = "./bitmap.bin" },
     },
-    // Main part of the linker script: 
-    // Depending on a platform specification the LEAF linkage script 
-    // gives you a chance of detail loader parameters setup 
+    // Main part of the linker script:
+    // Depending on a platform specification the LEAF linkage script
+    // gives you a chance of detail loader parameters setup
     // So, this image is fixed, the image base for freestanding binary is 0
     // Linker tries to compact all data to place the entry point by 0x1000 address
     // Effect of this will be the same with ENTRY(0x1000) parameter set in GNU Linker Script
     .loads = .{
         // Platform/Platform version are set to Freestanding if value is null
-        .{ 
-            .arch = .IA32e, 
-            .abi = .C, 
-            .entry = .{ .name = "main", .ptr = 0x1000 }, 
+        .{
+            .arch = .IA32e,
+            .abi = .C,
+            .entry = .{ .name = "main", .ptr = 0x1000 },
             .base = 0,
             .objects = "./out/*x86-64.obj",
         },
-        .{ 
-            .arch = .IA32, 
+        .{
+            .arch = .IA32,
             .abi = .C,
-            .entry = .{ .name = "main", .ptr = 0x1000 }, 
+            .entry = .{ .name = "main", .ptr = 0x1000 },
             .base = 0,
-            .objects = "./out/*x86.obj"
-        }
+            .objects = "./out/*x86.obj",
+        },
     },
     .info = null, // will be zeroed,
     .file = "1.0",
     .tools = .{
         .{ .name = "LEAFLINK", .version = "2.0" },
-        .{ .name = "zig", .version = "0.16.0" }
+        .{ .name = "zig", .version = "0.16.0" },
     },
 }

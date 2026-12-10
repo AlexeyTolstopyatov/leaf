@@ -3,84 +3,105 @@
 //
 // @machine: atvlg
 // @creator: atolstopyatov20178@vk.com
-// 
+//
 const std = @import("std");
 const Io = std.Io;
+const LinkProvider = @import("provider.zig");
+const link = @import("link.zig");
+const Emitter = @import("emitter.zig").Emitter;
 
 pub const Context = struct {
     io: *const std.Io,
     alloc: *const std.mem.Allocator,
-    stdout: *const std.Io.File.Writer
+    stdout: *std.Io.File.Writer,
 };
+
+pub var ctx: Context = undefined;
 
 pub fn main(init: std.process.Init) !void {
     // Prints to stderr, unbuffered, ignoring potential errors.
-    std.debug.print("All your {s} are belong to us.\n", .{"codebase"});
-
     // This is appropriate for anything that lives as long as the process.
     const arena: std.mem.Allocator = init.arena.allocator();
 
     // Accessing command line arguments:
-    const args = try init.minimal.args.toSlice(arena);
-    for (args) |arg| {
-        std.log.info("arg: {s}", .{arg});
-    }
+    //      0 -> .\leaf.exe
+    //const args = try init.minimal.args.toSlice(arena);
 
     // In order to do I/O operations need an `Io` instance.
     const io = init.io;
-
     // Stdout is for the actual output of your application, for example if you
     // are implementing gzip, then only the compressed bytes should be sent to
     // stdout, not any debugging messages.
-    var stdout_buffer: [1024]u8 = undefined;
-    var stdout_file_writer: Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
-    const stdout_writer = &stdout_file_writer.interface;
+    var stdout_buffer: [0x1000]u8 = undefined;
+    var stdout_file_writer: Io.File.Writer = .init(
+        .stdout(),
+        io,
+        &stdout_buffer,
+    );
+    var stdout_writer = &stdout_file_writer.interface;
 
-    const ctx = Context {
+    ctx = Context{
         .alloc = &arena,
         .io = &io,
-        .stdout = &stdout_file_writer
+        .stdout = &stdout_file_writer,
     };
-    _ = ctx;
+
+    const args = try init.minimal.args.toSlice(arena);
+    if (args.len == 2) {
+        if (std.mem.eql(u8, args[1], "help")) {
+            try ctx.stdout.interface.print(
+                \\ 
+                \\Usage:
+                \\Calling leaflink by itself name without any arguments is supposing
+                \\to have "link[.zig].zon" file in current working directory.
+                \\  
+                \\  ~$ leaflink # <-- link.zig.zon or link.zon must be located near
+                \\ 
+                \\First argument after linker name is c-like shortened embeded command name
+                \\  help - output this text
+                \\  version - version of linker
+                \\  ofver - object format version
+                \\  with - set explicit path to the link[.zig].zon manifest (not just directory!)
+                \\  
+                \\  ~$ leaflink with ./scripts/link-release.zig.zon
+                \\ 
+                ,
+                .{},
+            );
+        }
+        else if (std.mem.eql(u8, "zig", args[1])) {
+            try ctx.stdout.interface.print(
+                "All your {s} are belong to us\r\n",
+                .{"codebase"},
+            );
+        } else {
+            try ctx.stdout.interface.print(
+                "What does the \"{s}\" mean? Anyway, print help\r\n",
+                .{args[1]},
+            );
+        }
+    } else if (std.mem.eql(u8, args[1], "with")) {
+        try buildManifest(arena, io, stdout_writer, args[2]);
+    } else {
+        try ctx.stdout.interface.print("Too long. Didn't read.\r\n", .{});
+    }
+
+    if (args.len == 1) {
+        try buildManifest(arena, io, stdout_writer, "link.zig.zon");
+    }
 
     try stdout_writer.flush(); // Don't forget to flush!
 }
 
-test "simple test" {
-    const gpa = std.testing.allocator;
-    var list: std.ArrayList(i32) = .empty;
-    defer list.deinit(gpa); // Try commenting this out and see if zig detects the memory leak!
-    try list.append(gpa, 42);
-    try std.testing.expectEqual(@as(i32, 42), list.pop());
-}
+fn buildManifest(allocator: std.mem.Allocator, io: std.Io, stdout: *Io.Writer, manifest_path: []const u8) !void {
+    var lp = try LinkProvider.provideFromFileAlloc(allocator, io, manifest_path);
+    defer lp.deinit();
 
-test "fuzz example" {
-    try std.testing.fuzz({}, testOne, .{});
-}
+    var em = Emitter.init(allocator, io);
+    defer em.deinit();
 
-fn testOne(context: void, smith: *std.testing.Smith) !void {
-    _ = context;
-    // Try passing `--fuzz` to `zig build test` and see if it manages to fail this test case!
+    try em.addFromScript(lp.script);
+    try em.buildFile(lp.script);
 
-    const gpa = std.testing.allocator;
-    var list: std.ArrayList(u8) = .empty;
-    defer list.deinit(gpa);
-    while (!smith.eos()) switch (smith.value(enum { add_data, dup_data })) {
-        .add_data => {
-            const slice = try list.addManyAsSlice(gpa, smith.value(u4));
-            smith.bytes(slice);
-        },
-        .dup_data => {
-            if (list.items.len == 0) continue;
-            if (list.items.len > std.math.maxInt(u32)) return error.SkipZigTest;
-            const len = smith.valueRangeAtMost(u32, 1, @min(32, list.items.len));
-            const off = smith.valueRangeAtMost(u32, 0, @intCast(list.items.len - len));
-            try list.appendSlice(gpa, list.items[off..][0..len]);
-            try std.testing.expectEqualSlices(
-                u8,
-                list.items[off..][0..len],
-                list.items[list.items.len - len ..],
-            );
-        },
-    };
+    try stdout.print("Linked '{s}' successfully.\n", .{lp.script.name});
 }
