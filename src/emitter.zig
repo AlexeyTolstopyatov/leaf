@@ -157,7 +157,7 @@ pub const Emitter = struct {
         );
     }
 
-    /// Загружает все ресурсы и (в будущем) объектные файлы из `LinkScript`.
+    /// Loads resources and objects from linker script
     pub fn addFromScript(self: *Emitter, script: link.LinkScript) !void {
         if (script.resources) |resources| {
             for (resources) |res| {
@@ -166,7 +166,7 @@ pub const Emitter = struct {
         }
     }
 
-    /// Собирает плоский бинарный образ LEAF в выделенный буфер.
+    /// Builds LEAF image bytes then returns if success
     pub fn buildBytes(self: *Emitter, script: link.LinkScript) ![]u8 {
         const desc_rel_offset = if (script.description) |desc|
             try self.strings.add(self.allocator, desc)
@@ -204,7 +204,7 @@ pub const Emitter = struct {
             try self.strings.buf.append(self.allocator, 0);
         }
 
-        // Расчет смещений
+        
         const file_hdr_size: u32 = @sizeOf(leaf.File);
         const loads_count: u16 = @intCast(script.loads.len);
         const loads_array_size: u32 = @as(u32, loads_count)
@@ -320,6 +320,7 @@ pub const Emitter = struct {
                 .relocs_offset = 0,
                 .relocs_size = 0,
                 ._reserved = 0,
+                ._padding = 0,
             };
         }
         const zeros: [16]u8 = .{0} ** 16;
@@ -328,7 +329,7 @@ pub const Emitter = struct {
             .file_version = try provider.parseVersion(
                 script.getFileVersion(),
             ),
-            .fmt_version = leaf.File.LEAF_VERSION,
+            .linker_version = leaf.File.LEAF_VERSION,
             .desc_offset = if (desc_rel_offset != 0)
                 strings_base_offset + desc_rel_offset
             else
@@ -381,7 +382,7 @@ pub const Emitter = struct {
         }
         return out;
     }
-    /// Собирает образ и записывает его на диск по пути script.name.
+    /// Tries to build program image and write bytes in file near the linker script
     pub fn buildFile(self: *Emitter, script: link.LinkScript) !void {
         const image_bytes = try self.buildBytes(script);
         defer self.allocator.free(image_bytes);
@@ -395,7 +396,7 @@ pub const Emitter = struct {
         try out_file.writeStreamingAll(self.io, image_bytes);
     }
 };
-test "Emit minimal .leaf image with resources" {
+test "Emit minimal LEAF image with resources" {
     const allocator = testing.allocator;
     const io = testing.io;
     var tmp = testing.tmpDir(.{});

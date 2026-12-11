@@ -10,13 +10,13 @@
 #figure(
   [
 ```
-┌─────┬─────┬─────┬─────┬─────┬─────┐
-│  cpu_tag  │  abi_tag  │   os_tag  │
-├─────┼─────┼─────┼─────┼─────┬─────┼─────┬─────┐
+┌─────┬─────┬─────┬─────┬─────┬─────┬───────────┐
+│  cpu_tag  │  abi_tag  │   os_tag  │           │
+├─────┼─────┼─────┼─────┼─────┬─────┼─────┬─────┤
 │  os_major │  os_minor │   os_rev  │  os_build │
-├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┐
-│ min_major │ min_minor │  min_rev  │ min_build │     │
-├─────┼─────┼─────┼─────┼─────┴─────┴─────┴─────┴─────┘
+├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤
+│ min_major │ min_minor │  min_rev  │ min_build │
+├─────┼─────┼─────┼─────┼─────┴─────┴─────┴─────┘
 │     image_base_ptr    │
 ├─────┼─────┼─────┼─────┤
 │    entry_point_ptr    │
@@ -24,7 +24,9 @@
 │      reloc_offset     │
 ├─────┼─────┼─────┼─────┤ 
 │       reloc_size      │
-└─────┴─────┴─────┴─────┘
+├─────┼─────┼─────┼─────┼─────┬─────┬─────┬─────┐
+└─────┴─────┴─────┴─────┴─────┴─────┴─────┴─────┘
+
 ```
   ],
   caption: [Представление `LOAD_HEADER` в памяти]
@@ -54,21 +56,67 @@
 /// Based on fat architecture contains pure 32-bit base pointer
 /// which starts a count for all virtual platform-dependent pointers
 pub const Load = extern struct {
-    cpu: Architecture,
+    cpu: Architecture
     abi: Abi,
     platform: Platform,
+    _reserved: u16,
     platform_version: Version,
     minimal_version: Version,
-    _reserved: u8 = 0,
     base_ptr: u32, // 0 if ROM
     entry_ptr: u32, // 0 if ROM
     relocs_offset: u32, // 0 if ROM
     relocs_size: u32, // 0 if ROM
+    _padding: u64
 };
-
     ```
   ]
 ) <zig-load_header>
 
 Массив `LOAD_HEADER` структур следует строго за заголовком `FILE_HEADER`
 без всякого выравнивания. 
+Значения `cpu`, `abi`, `platform` являются целыми 16-разрядными числами, что 
+позволяет один из $65,5$ тысячи вариантов, который фиксируется и документируется в компоновщике и сценарии компоновки.
+На момент выпуска данной версии, (см. заголовок документа), зарегистрированных значений немного и они перечислены ниже, (см @cpu-type).
+
+#figure(
+  [
+    ```zig  
+pub const Architecture = enum(u16) {
+    /// None flag tells that image contains untyped/undefined machine code
+    /// or might contain pseudocode.
+    None = 0,
+    // CPU instruction sets
+    Ia32 = 1,
+    Ia32e = 2,
+    AArch32 = 3,
+    AArch64 = 4,
+    // Specific quantum gate set which will be read and execute by
+    // TSU Quantum Simulator backends
+    PyQ = 0xF001,
+    Qiskit = 0xF002,
+};
+  ```
+  ],
+  caption: [Зарегистрированные значения архитектур ЦП]
+) <cpu-type>
+
+Для операционных систем так же имеется свое открытое множество перечислений,
+которое которое представляет @os-tags
+
+#figure(
+  [
+    ```zig
+pub const Platform = enum(u16) {
+    /// Operating system specific free program image.
+    Freestanding = 0,
+    /// Tosk OS program image
+    Tosk = 1,
+    /// Quantum Circuit(s) image which executes 
+    /// by TSU Quantum Simulator backend
+    TsuQSimRuntime = 2,
+};
+    ```
+  ],
+  caption: [Зарегистрированные значения выполняющих платформ]
+) <os-tags>
+

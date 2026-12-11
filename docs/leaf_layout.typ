@@ -78,5 +78,10 @@
 #pagebreak()
 
 #include "src/0_intro.typ"
+#pagebreak()
+
 #include "src/1_file_header.typ"
 #include "src/1_load_header.typ"
+#include "src/1_link_header.typ"
+#include "src/2_section_header.typ"
+#include "src/2_relocs.typ"

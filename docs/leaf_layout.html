@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title> Спецификация "Немного-заколдованного" (LEAF) Формата Исполняемых Файлов </title>
+    <meta name="authors" content="Alexey Tolstopyatov<atolstopyatov2017@vk.com>">
+  </head>
+  <body>
+    <nav role="doc-toc">
+      <ol style="list-style-type: none">
+        <li><a href="#loc-1">О Документе</a></li>
+        <li><a href="#loc-2">О Формате</a></li>
+        <li>
+          <div><a href="#loc-3">Файловый заголовок</a></div>
+          <ol style="list-style-type: none">
+            <li><a href="#loc-4">Тип Модуля</a></li>
+            <li><a href="#loc-5">Характеристики Модуля</a></li>
+          </ol>
+        </li>
+        <li><a href="#loc-6">Нагрузочный Заголовок</a></li>
+        <li><a href="#loc-7">Заголовок Компоновщика</a></li>
+        <li><a href="#loc-8">Таблица секций</a></li>
+        <li><a href="#loc-9">Таблица релокаций</a></li>
+      </ol>
+    </nav>
+    <span id="loc-1"></span>
+    <p>Этот документ содержит детальное объяснение и спецификацию формата исполняемых файлов – <code>LEAF</code> не представляет из себя попытку замены действующих форматов компановки, а скорее является небольшим исследованием и ответом на различные вопросы о способах компановки объектов. Это результат работы по компановке «толстых» (англ. «fat») или универсальных файлов программ на момент фиксации версии</p>
+    <p>.</p>
+    <span id="loc-2"></span>
+    <p>Аббревиатура <code>LEAF</code> расшифровывается как «Little-Enchanted Application Format», что при чтении наталкивает на другое английское слово – «лист».</p>
+    <p>На момент версии формата</p>
+    <p>это не был формат универсальных программ и был нацелен на исследование в рамках операционной системы «Тоска». Полагалось, что он должен стать меньше <code>ELF</code> и опредёленее, исключив старые неиспользуемые поля и сократив представления таблиц символов-динамических сущностей в памяти. Все особенности разрешения релокаций и символов во времени выполнения фиксировались не в <code>LEAF</code>, а в мануалах самой ОС. Поэтому было решено дать названием ощущение легкости и подъемности.</p>
+    <p>С версии</p>
+    <p>этот формат все ещё остается лёгким, но целится стать универсальным, как <code>FAT ELF</code> или <code>mach-O</code>, отвечая на вопрос о избежании понятия контейнера. В отличае от <code>FAT ELF</code> не представляется контейнером для различных самодостаточных <code>ELF</code>, заточенных под разные архитектуры и особенности операционных систем. <a href="#file-layout">Листинг 1</a> представляет расположение такого образа в памяти на носителе.</p>
+    <figure id="file-layout">
+      <div>
+        <pre><code>┌───────────────────────┐ ┬── 0x0000 (file begins)<br>│  FILE_HEADER section  │ │ <br>├─────┬───────┬─────────┤ ├ Резидентная часть<br>│ x86 |AArch32| AArch64 | │ (остается в памяти ОС)<br>├─────┴───────┴─────────┤ ┘┐<br>│  LINK_HEADER section  │  │ Нерезидентная часть<br>│  metadata table       │  │ (не присутсвует в памяти)<br>├─────────┬─────────────┘  │ <br>│ TOOLKIT │                │<br>├─────────┴─────────────┐ ─┘<br>│    SECTION TABLE      │ <br>├─────┬─────┬─────┬─────┤ ┐<br>│ RLC │ RLC │ RLC │ RLC │ │ Нерезидентная часть<br>├─────┴─────┴─────┴─────┤ ┘<br>│  ENTRY TABLE SECTION  │ .export.x86<br>├───────────────────────┤ <br>│  ENTRY TABLE SECTION  │ .export.aarch32<br>├───────────────────────┤<br>│  ENTRY TABLE SECTION  │ .export.aarch64 <br>├───────────────────────┤<br>│ EA 00 00 03 00 00 00  │ <br>│ 00 FC CD 20 D6 90 20  │ Секция кода для x86<br>│ 56 53 54 F0 0B CC C3  │ <br>├───────────────────────┤  <br>│ 33 00 00 03 00 04 FF  │ <br>│ 00 01 FF 4D D6 90 20  │ Секция кода AArch32<br>│ 56 09 DA F0 0B CC 3C  │  <br>├───────────────────────┤  <br>│ 03 00 05 DD 0A 5F 4D  │ Секция кода AArch64<br>└───────────────────────┘</code></pre>
+      </div>
+      <figcaption>Листинг 1. Представление файла <code>LEAF</code></figcaption>
+    </figure>
+    <p>Тем не менее не смотря на такую структуру, благодаря особой расстановке адресов, в памяти ОС, данный образ располагается принципиально другим способом, минуя все нерезидентные области. По-сути загрузчик ОС решает как будет расположен образ программы в памяти, и загрузчик LEAF образов в экспериментальной Тоска ОС расположит этот же образ в памяти приблизительно следующим образом</p>
+    <figure id="mem-layout">
+      <div>
+        <pre><code>┌───────────────────────┐ ┬── 0x1000 (указатель базы образа<br>│  FILE section header  │ │   если fixed_base флаг установлен)<br>├──────┬────────────────┘ ├ Резидентная часть<br>│ x86  |                  │ <br>├──────┴────────────────┐ ┘<br>│    SECTION TABLE      │ <br>└───────────────────────┘<br><br>┌───────────────────────┐<br>│  ENTRY TABLE SECTION  │ .export.x86<br>└───────────────────────┘<br>┌───────────────────────┐<br>│ 33 00 00 03 00 04 FF  │ <br>│ 00 01 FF 4D D6 90 20  │ Секция кода x86<br>│ 56 09 DA F0 0B CC 3C  │<br>└───────────────────────┘<br></code></pre>
+      </div>
+      <figcaption>Листинг 2. Представление образа LEAF в памяти ОС</figcaption>
+    </figure>
+    <p>Сможет ли <code>LEAF</code> стать более легким и целостным аналогом формата компоновки универсальных программ? Это является одной из целей этой исследовательской работы.</p>
+    <span id="loc-3"></span>
+    <p>Файловый заголовок или <code>FILE_HEADER</code> располагается в самом начале файла и содержит ASCII подпись размером в 4-байта, по которой можно определить данный формат. На самом деле, не так-то и много данных нужно загрузчику, чтобы расположить образ программы в памяти операционной системы.</p>
+    <figure id="file_header">
+      <div>
+        <pre><code>┌─────┬─────┬─────┬─────┐<br>│      magic_ascii      │<br>├─────┼─────┼─────┼─────┤ <br>│  fmt_maj  │  fmt_min  │<br>├─────┼─────┼─────┼─────┤ <br>│  fmt_rev  │  fmt_bld  │<br>├─────┼─────┼─────┼─────┤ <br>│ typ │ flg │  load_cnt │<br>├─────┼─────┼─────┼─────┤ <br>│  sect_cnt │           │<br>├─────┼─────┼─────┼─────┤ <br>│       sect_offset     │<br>├─────┼─────┼─────┼─────┤ <br>│       link_offset     │<br>├─────┼─────┼─────┼─────┤ <br>│                       │ <br>└─────┴─────┴─────┴─────┘</code></pre>
+      </div>
+      <figcaption>Листинг 3. Представление <code>LOAD_HEADER</code> в памяти</figcaption>
+    </figure>
+    <p>Размер файлового заголовка составляет ровно 32 байта, с целью выравнивания вверх по 16 байт. Это платформо-независмая часть программы и читается она всегда в порядке заполнения байт от младшего к старшему, (англ. «Little Endian»). Такой выбор был сделан не случайно, а с упором на статистику, так как подавляющее большинство сегодня используемых процессоров работают именно в таком режиме. А процессоры с порядком заполнения слова от старшего к младшему используют двунаправленный режим. Для большей наглядности, ниже на <a href="#zig-file_header">Листинг 4</a> представлена та же самая структура файлового заголовка, но в языке программирования Zig.</p>
+    <figure id="zig-file_header">
+      <div>
+        <pre><code data-lang="zig"><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">File</span> <span style="color: #d73948">=</span> <span style="color: #d73948">extern</span> <span style="color: #d73948">struct</span> {<br>    magic: <span style="color: #d73948">u32</span>,<br>    version: <span style="color: #d73948">Version</span>,<br>    module: <span style="color: #d73948">ModuleType</span>,<br>    flags: <span style="color: #d73948">ModuleFlags</span>,<br>    loads_count: <span style="color: #d73948">u16</span>,<br>    sections_count: <span style="color: #d73948">u16</span>,<br>    _reserved: <span style="color: #d73948">u16</span> <span style="color: #d73948">=</span> <span style="color: #b60157">0</span>, <span style="color: #74747c">// header_flags?</span><br>    sections_offset: <span style="color: #d73948">u32</span>,<br>    link_offset: <span style="color: #d73948">u32</span>,<br>    _pad: <span style="color: #d73948">u32</span> <span style="color: #d73948">=</span> <span style="color: #b60157">0</span>,<br><br>};</code></pre>
+      </div>
+      <figcaption>Листинг 4. Представление структуры в Zig</figcaption>
+    </figure>
+    <span id="loc-4"></span>
+    <p>Поле <code>module</code> представляет из себя число, которое определяет тип загружаемого модуля. Полагается, что существует пять основных типов программного образа. Это запускной (или исполняемый) файл, динамически скомпонованная библиотека, драйвер любого уровня выполнения, образ ROM (полн. «Read-only Memory»). То есть образ, который не загружается в память, а просто считывается с диска, при этом не изменяется.</p>
+    <p>Тип модуля <code>Discarded</code> предполагает модуль содержащий ошибки при компоновке, за счёт чего должен быть не загружаемым, во избежание неопределенных последствий.</p>
+    <figure id="zig-module-type">
+      <div>
+        <pre><code data-lang="zig"><span style="color: #74747c">/// Module type enum must be defined at the linkage time</span><br><span style="color: #74747c">/// All zero-filled modules are defines as ImageError </span><br><span style="color: #74747c">/// modules which will be discarded immediately.</span><br><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">ModuleType</span> <span style="color: #d73948">=</span> <span style="color: #d73948">enum</span>(u8) {<br>    <span style="color: #74747c">/// Module doesn't load in memory,</span><br>    <span style="color: #74747c">/// loader returns success state but </span><br>    <span style="color: #74747c">/// does nothing after module type checking</span><br>    <span style="color: #4b69c6">Discarded</span> <span style="color: #d73948">=</span> <span style="color: #b60157">0</span>,<br>    <span style="color: #74747c">/// Module `entry_ptr` is a necessary field </span><br>    <span style="color: #74747c">/// in the LOAD header, must be declared and not null.</span><br>    <span style="color: #74747c">/// </span><br>    <span style="color: #74747c">/// Must be present</span><br>    <span style="color: #4b69c6">Executable</span> <span style="color: #d73948">=</span> <span style="color: #b60157">1</span>,<br>    <span style="color: #74747c">/// Module `entry_ptr` is an initialization procedure </span><br>    <span style="color: #74747c">/// pointer which may be missed or ignored by developers</span><br>    <span style="color: #74747c">/// </span><br>    <span style="color: #74747c">/// Can be zeroed</span><br>    <span style="color: #4b69c6">Library</span> <span style="color: #d73948">=</span> <span style="color: #b60157">2</span>,<br>    <span style="color: #74747c">/// If module type checking resolves a driver module, the</span><br>    <span style="color: #74747c">/// `ModuleFlags` must contain a `SIGNED`-bit and a special</span><br>    <span style="color: #74747c">/// signature must be embedded</span><br>    <span style="color: #4b69c6">Driver</span> <span style="color: #d73948">=</span> <span style="color: #b60157">3</span>,<br>    <span style="color: #74747c">/// Current image doesn't contain entry_ptr and </span><br>    <span style="color: #74747c">/// relocation blocks at all LOAD header necessary fields </span><br>    <span style="color: #74747c">/// </span><br>    <span style="color: #74747c">/// Can be zeroed.</span><br>    <span style="color: #4b69c6">Rom</span> <span style="color: #d73948">=</span> <span style="color: #b60157">4</span>,<br>};</code></pre>
+      </div>
+      <figcaption>Листинг 5. Представление структуры в Zig</figcaption>
+    </figure>
+    <span id="loc-5"></span>
+    <p>Характеристики модуля или флаги модуля, как написано в <a href="#zig-module-type">Листинг 5</a>, это небольшая битовая маска, которая помогает загрузчику предсказать поведение загружаемого образа. Например, образ который не содержит таблицу релокаций отмечается специальным флагом и поиска блоков релокаций пропускается. Далее, <a href="#zig-module-flags">Листинг 6</a> показывает наглядное представление данной битовой маски.</p>
+    <figure id="zig-module-flags">
+      <div>
+        <pre><code data-lang="zig"><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">ModuleFlags</span> <span style="color: #d73948">=</span> <span style="color: #d73948">packed</span> <span style="color: #d73948">struct</span>(u8) {<br>    <span style="color: #74747c">/// Code is position-dependent Relocation table is presented.</span><br>    has_relocs: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    <span style="color: #74747c">/// Image has a valid relocation table and can be rebased</span><br>    can_rebase: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    <span style="color: #74747c">/// Image must be loaded at image base. Overrides address randomizing</span><br>    fixed_base: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    <span style="color: #74747c">/// Image carries a valid signature section </span><br>    <span style="color: #74747c">/// (required by HVCI-style checks)</span><br>    has_sign: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    <span style="color: #74747c">/// Image carries debug info in a section marked `Kind.Debug`</span><br>    has_debug: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    _reserved: <span style="color: #d73948">u3</span> <span style="color: #d73948">=</span> <span style="color: #b60157">0</span>,<br>};</code></pre>
+      </div>
+      <figcaption>Листинг 6. Представление поля флагов модуля в Zig</figcaption>
+    </figure>
+    <p>Такие поля как <code>has_sign</code> или <code>can_rebase</code> оставляют достаточно вопросов, которые может разрешить только спецификация загрузчика ОС, поэтому в формат <code>LEAF</code> объяснение не входит.</p>
+    <p>Так как структуры, которые представляют <a href="#zig-module-type">Листинг 5</a> и <a href="#zig-module-flags">Листинг 6</a> входят в состав <code>FILE_HEADER</code> (см. <a href="#file_header">Листинг 3</a>), они все ещё являются платформо-независимой частью и должны быть прочитаны определенным образом, во избежание потери или некорректной интерпретации данных.</p>
+    <span id="loc-6"></span>
+    <p>Стурктура <code>FILE_HEADER</code> (см. <a href="#file_header">Листинг 3</a>, <a href="#zig-file_header">Листинг 4</a>) представляет все ещё недостаточно данных для загрузки модуля в память операционной системы. Тем более, учитывая то, что <code>LEAF</code> программа может работать на разных архитектурах. С данной целью был отделён «Нагрузочный заголовок», или <code>LOAD_HEADER</code>, (или дескриптор полезной нагрузки), который является крайне необходимым для любого загрузчика в ОС.</p>
+    <figure>
+      <div>
+        <pre><code>┌─────┬─────┬─────┬─────┬─────┬─────┬───────────┐<br>│  cpu_tag  │  abi_tag  │   os_tag  │           │<br>├─────┼─────┼─────┼─────┼─────┬─────┼─────┬─────┤<br>│  os_major │  os_minor │   os_rev  │  os_build │<br>├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤<br>│ min_major │ min_minor │  min_rev  │ min_build │<br>├─────┼─────┼─────┼─────┼─────┴─────┴─────┴─────┘<br>│     image_base_ptr    │<br>├─────┼─────┼─────┼─────┤<br>│    entry_point_ptr    │<br>├─────┼─────┼─────┼─────┤ <br>│      reloc_offset     │<br>├─────┼─────┼─────┼─────┤ <br>│       reloc_size      │<br>├─────┼─────┼─────┼─────┼─────┬─────┬─────┬─────┐<br>└─────┴─────┴─────┴─────┴─────┴─────┴─────┴─────┘<br></code></pre>
+      </div>
+      <figcaption>Листинг 7. Представление <code>LOAD_HEADER</code> в памяти</figcaption>
+    </figure>
+    <p>Нагрузочный заголовок тоже является платформо-независимой частью, как бы странно это не казалось и читается с порядком заполнения слова от младшего к старшему.</p>
+    <p>Количество нагрузочных заголовков определяется полем <code>loads_count</code> в <code>FILE_HEADER</code> (см. <a href="#zig-file_header">Листинг 4</a>). Именно таким образом и осуществляется поддержка универсальности. Информация о модуле считающего устройства, ОС, и виртуальные указатели доопределяют складывающуюся картину о загружаемой программе. Загрузчик полностью в праве найти свои значения <code>cpu_tag</code> и <code>abi_tag</code> и оставить в памяти образа только эту секцию полезной нагрузки. Остальные будут заполнены нулями, так как расположение таблицы релокаций (т.е. <code>reloc_offset</code>) является смещением от начала файла.</p>
+    <p>Данное решение снижает нагрузку на память, так как таблица релокаций используется только один раз. Другими словами, она нерезидентна.</p>
+    <p>Для удобства, так же <a href="#zig-load_header">Листинг 8</a> представляет структуру заголовка <code>LOAD_HEADER</code>.</p>
+    <figure id="zig-load_header">
+      <div>
+        <pre><code data-lang="zig"><span style="color: #74747c">/// LOAD_HEADER is a continue of FILE_HEADER </span><br><span style="color: #74747c">/// which defines a general about loading specific. </span><br><span style="color: #74747c">/// Based on fat architecture contains pure 32-bit base pointer</span><br><span style="color: #74747c">/// which starts a count for all virtual platform-dependent pointers</span><br><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">Load</span> <span style="color: #d73948">=</span> <span style="color: #d73948">extern</span> <span style="color: #d73948">struct</span> {<br>    cpu: <span style="color: #d73948">Architecture</span><br>    abi: <span style="color: #d73948">Abi</span>,<br>    platform: <span style="color: #d73948">Platform</span>,<br>    _reserved: <span style="color: #d73948">u16</span>,<br>    platform_version: <span style="color: #d73948">Version</span>,<br>    minimal_version: <span style="color: #d73948">Version</span>,<br>    base_ptr: <span style="color: #d73948">u32</span>, <span style="color: #74747c">// 0 if ROM</span><br>    entry_ptr: <span style="color: #d73948">u32</span>, <span style="color: #74747c">// 0 if ROM</span><br>    relocs_offset: <span style="color: #d73948">u32</span>, <span style="color: #74747c">// 0 if ROM</span><br>    relocs_size: <span style="color: #d73948">u32</span>, <span style="color: #74747c">// 0 if ROM</span><br>    _padding: <span style="color: #d73948">u64</span><br>};</code></pre>
+      </div>
+    </figure>
+    <p>Массив <code>LOAD_HEADER</code> структур следует строго за заголовком <code>FILE_HEADER</code> без всякого выравнивания. Значения <code>cpu</code>, <code>abi</code>, <code>platform</code> являются целыми 16-разрядными числами, что позволяет один из</p>
+    <p>тысячи вариантов, который фиксируется и документируется в компоновщике и сценарии компоновки. На момент выпуска данной версии, (см. заголовок документа), зарегистрированных значений немного и они перечислены ниже, (см <a href="#cpu-type">Листинг 9</a>).</p>
+    <figure id="cpu-type">
+      <div>
+        <pre><code data-lang="zig"><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">Architecture</span> <span style="color: #d73948">=</span> <span style="color: #d73948">enum</span>(u16) {<br>    <span style="color: #74747c">/// None flag tells that image contains untyped/undefined machine code</span><br>    <span style="color: #74747c">/// or might contain pseudocode.</span><br>    <span style="color: #4b69c6">None</span> <span style="color: #d73948">=</span> <span style="color: #b60157">0</span>,<br>    <span style="color: #74747c">// CPU instruction sets</span><br>    <span style="color: #4b69c6">Ia32</span> <span style="color: #d73948">=</span> <span style="color: #b60157">1</span>,<br>    <span style="color: #4b69c6">Ia32e</span> <span style="color: #d73948">=</span> <span style="color: #b60157">2</span>,<br>    <span style="color: #4b69c6">AArch32</span> <span style="color: #d73948">=</span> <span style="color: #b60157">3</span>,<br>    <span style="color: #4b69c6">AArch64</span> <span style="color: #d73948">=</span> <span style="color: #b60157">4</span>,<br>    <span style="color: #74747c">// Specific quantum gate set which will be read and execute by</span><br>    <span style="color: #74747c">// TSU Quantum Simulator backends</span><br>    <span style="color: #4b69c6">PyQ</span> <span style="color: #d73948">=</span> <span style="color: #b60157">0xF001</span>,<br>    <span style="color: #4b69c6">Qiskit</span> <span style="color: #d73948">=</span> <span style="color: #b60157">0xF002</span>,<br>};</code></pre>
+      </div>
+      <figcaption>Листинг 9. Зарегистрированные значения архитектур ЦП</figcaption>
+    </figure>
+    <p>Для операционных систем так же имеется свое открытое множество перечислений, которое которое представляет <a href="#os-tags">Листинг 10</a></p>
+    <figure id="os-tags">
+      <div>
+        <pre><code data-lang="zig"><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">Platform</span> <span style="color: #d73948">=</span> <span style="color: #d73948">enum</span>(u16) {<br>    <span style="color: #74747c">/// Operating system specific free program image.</span><br>    <span style="color: #4b69c6">Freestanding</span> <span style="color: #d73948">=</span> <span style="color: #b60157">0</span>,<br>    <span style="color: #74747c">/// Tosk OS program image</span><br>    <span style="color: #4b69c6">Tosk</span> <span style="color: #d73948">=</span> <span style="color: #b60157">1</span>,<br>    <span style="color: #74747c">/// Quantum Circuit(s) image which executes </span><br>    <span style="color: #74747c">/// by TSU Quantum Simulator backend</span><br>    <span style="color: #4b69c6">TsuQSimRuntime</span> <span style="color: #d73948">=</span> <span style="color: #b60157">2</span>,<br>};</code></pre>
+      </div>
+      <figcaption>Листинг 10. Зарегистрированные значения выполняющих платформ</figcaption>
+    </figure>
+    <span id="loc-7"></span>
+    <p>Самое последнее поле в файловом заголовке – <code>link_offset</code> определяет абсолютное файловое смещение до структуры <code>LINK_HEADER</code>. Структура компоновщика так же является платформо-независимой частью заголовка и содержит данные о компиляции, сборке, компоновке и упаковке программы.</p>
+    <p><a href="#file-layout">Листинг 1</a> и <a href="#mem-layout">Листинг 2</a> показывают, что этот заголовок со всеми вытекающими никаким образом не занимает место.</p>
+    <p>Далее <a href="#link_header">Листинг 11</a> показывает расположение структуры в памяти</p>
+    <figure id="link_header">
+      <div>
+        <pre><code>┌─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┐<br>│file_major │ file_minor│ file_rev  │ file_build│ <br>├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤<br>│  lnk_maj  │  lnk_min  │  lnk_rev  │  lnk_bld  │ <br>├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤ <br>│   description_offset  │      tools_count      │<br>├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤ <br>│      tools_offset     │                       │<br>├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤ <br>│                                               │<br>├                 oem_info_bytes               ─┤ <br>│                                               │<br>└─────┴─────┴─────┴─────┴─────┴─────┴─────┴─────┘</code></pre>
+      </div>
+      <figcaption>Листинг 11. Расположение <code>LINK_HEADER</code></figcaption>
+    </figure>
+    <p>Смещения <code>description_offset</code> и <code>tools_offset</code> показывают файловые смещения до ASCIIz строки короткого описания модуля и массива отношений типа <code>([]u8: Version{})</code> где массив байт так же является ASCIIz строкой, а структура версии держит четыре 16-разрядных числа.</p>
+    <p><a href="#zig-link_header">Листинг 12</a> так же показывает описание структуры <code>LINK_HEADER</code></p>
+    <figure id="zig-link_header">
+      <div>
+        <pre><code data-lang="zig"><span style="color: #74747c">/// LINK_HEADER defines a non-resident part of LEAF header and uses</span><br><span style="color: #74747c">/// to store program image metadata "how application was made?"</span><br><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">Link</span> <span style="color: #d73948">=</span> <span style="color: #d73948">extern</span> <span style="color: #d73948">struct</span> {<br>    <span style="color: #74747c">/// Target version (no resource blocks like Windows)</span><br>    file_version: <span style="color: #d73948">Version</span>,<br>    <span style="color: #74747c">/// LEAF Linker version</span><br>    linker_version: <span style="color: #d73948">Version</span>,<br>    <span style="color: #74747c">/// Description string offset. String is ASCII zero terminated</span><br>    desc_offset: <span style="color: #d73948">u32</span>,<br>    <span style="color: #74747c">/// Count of `Tool` structures</span><br>    tools_count: <span style="color: #d73948">u32</span>,<br>    <span style="color: #74747c">/// Offset to the `Tool` structures array from the beginning of file</span><br>    tools_offset: <span style="color: #d73948">u32</span>,<br>    _reserved: <span style="color: #d73948">u32</span>,<br>    <span style="color: #74747c">/// Any Manufacturer last words.</span><br>    oem_info: [<span style="color: #b60157">16</span>]<span style="color: #d73948">u8</span>,<br>};</code></pre>
+      </div>
+      <figcaption>Листинг 12. Описание структуры <code>LINK_HEADER</code></figcaption>
+    </figure>
+    <p>В версии формата</p>
+    <p>массив отношений <code>[]Tool</code> располагался прямо после заголовка компоновщика, поэтому <a href="#file-layout">Листинг 1</a> показывает эти структуры рядом друг с другом. Но с текущей версии, структура располагается в любом месте файла и все так же игнорируется загрузчиком ОС.</p>
+    <span id="loc-8"></span>
+    <p>Файл программы LEAF разделен самым простым образом на разделы в области линейной адресации и не предполагает каких-то классификаций поверх этого. Поэтому физические разделы – это секции файла. Начиная с этой структуры, детали записываются в платформо-зависимом формате, по этой причине так же ранее было принято решение отделять детали заголовками нагрузки (т.е. <code>LOAD_HEADER</code>).</p>
+    <p>Записи о секции представляет собой структуру размером 32-байт, как показывает <a href="#section-header">Листинг 13</a></p>
+    <figure id="section-header">
+      <div>
+        <pre><code>┌─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┐<br>│ load_indx │ acs │ flg │ knd │ psh │ psh │ vsh │<br>├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤<br>│       file_size       │    virtual_size       │   <br>├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤<br>│         offset        │          ptr          │ <br>├─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┤<br>│       name_offset     │                       │<br>└─────┴─────┴─────┴─────┴─────┴─────┴─────┴─────┘</code></pre>
+      </div>
+      <figcaption>Листинг 13. Заголовок секции <code>SECTION_HEADER</code></figcaption>
+    </figure>
+    <p>Поле <code>load_indx</code> является ссылкой на структуру <code>LOAD_HEADER</code> в массисе. Индексация начинается с нуля. Для секций, которые не имеют отношения к <code>LOAD_HEADER</code> ставится пометка верхней границы 16-разрядного числа.</p>
+    <p>Поле <code>acs</code> (сокр. «Access») – является битовой маской прав области памяти, в которой будет располагаться секция.</p>
+    <figure>
+      <div>
+        <pre><code data-lang="zig"><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">Access</span> <span style="color: #d73948">=</span> <span style="color: #d73948">packed</span> <span style="color: #d73948">struct</span>(u8) {<br>    read: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    write: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    execute: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    _padding: <span style="color: #d73948">u5</span> <span style="color: #d73948">=</span> <span style="color: #b60157">0</span><br>};</code></pre>
+      </div>
+      <figcaption>Листинг 14. Битовая маска <code>Access</code></figcaption>
+    </figure>
+    <p>Поле <code>flg</code> (сокр. «Flag») – является битовой маской характеристик той или иной секции. Учитывается загрузчиком для принятия оптимального решения о расположени.</p>
+    <figure>
+      <div>
+        <pre><code data-lang="zig"><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">Characteristics</span> <span style="color: #d73948">=</span> <span style="color: #d73948">packed</span> <span style="color: #d73948">struct</span>(u8) {<br>    <span style="color: #74747c">/// Loader skips this section entirely. (exists only in file)</span><br>    discarded: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    shared: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    paged: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    cached: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    resource: <span style="color: #d73948">bool</span> <span style="color: #d73948">=</span> <span style="color: #d73948">false</span>,<br>    _padding: <span style="color: #d73948">u3</span> <span style="color: #d73948">=</span>    <br>};</code></pre>
+      </div>
+      <figcaption>Листинг 15. Битовая маска <code>Flags</code></figcaption>
+    </figure>
+    <p>Поле <code>knd</code> (сокр «Kind») – характеристика присущая больше другой специфике операционной системы и изменяется в зависимости от ОС.</p>
+    <figure>
+      <div>
+        <pre><code data-lang="zig"><span style="color: #74747c">/// Optional operating system hint what the goal of given section</span><br><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">Kind</span> <span style="color: #d73948">=</span> <span style="color: #d73948">enum</span>(u8) {<br>    <span style="color: #4b69c6">Pure</span> <span style="color: #d73948">=</span> <span style="color: #b60157">0</span>,<br>    <span style="color: #4b69c6">Init</span> <span style="color: #d73948">=</span> <span style="color: #b60157">1</span>, <span style="color: #74747c">// constructor code/data</span><br>    <span style="color: #4b69c6">Runtime</span> <span style="color: #d73948">=</span> <span style="color: #b60157">2</span>, <span style="color: #74747c">// loaded first, before entry</span><br>    <span style="color: #4b69c6">Deinit</span> <span style="color: #d73948">=</span> <span style="color: #b60157">3</span>, <span style="color: #74747c">// destructor code/data</span><br>    <span style="color: #4b69c6">Debug</span> <span style="color: #d73948">=</span> <span style="color: #b60157">4</span>, <span style="color: #74747c">// not mapped at runtime</span><br>    <span style="color: #4b69c6">Signature</span> <span style="color: #d73948">=</span> <span style="color: #b60157">5</span>, <span style="color: #74747c">// Must be present in Drivers</span><br>    <span style="color: #4b69c6">Export</span> <span style="color: #d73948">=</span> <span style="color: #b60157">9</span>,<br>    <span style="color: #4b69c6">Import</span> <span style="color: #d73948">=</span> <span style="color: #b60157">7</span>,<br>    <span style="color: #4b69c6">Exception</span> <span style="color: #d73948">=</span> <span style="color: #b60157">6</span>,<br>};</code></pre>
+      </div>
+      <figcaption>Листинг 16. Всевозможные виды секции <code>Kind</code></figcaption>
+    </figure>
+    <p>Поле <code>psh</code> и <code>vsh</code> расшифровываются как «Physical Shift» и «Virtual Shift» и нацелены показать значение выравнивания секции в файле и в памяти ОС. Целое число – показатель степени двойки.</p>
+    <p>Поле <code>name_offset</code> – абсолютное смещение до ASCIIz строки с названием секции. Является обязательным.</p>
+    <p>В качестве альтернативы представлению записи в таблице секций далее представлен <a href="#zig-section-header">Листинг 17</a></p>
+    <figure id="zig-section-header">
+      <div>
+        <pre><code data-lang="zig"><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">Section</span> <span style="color: #d73948">=</span> <span style="color: #d73948">extern</span> <span style="color: #d73948">struct</span> {<br>    load_index: <span style="color: #d73948">u16</span>,<br>    access: <span style="color: #d73948">Access</span>,<br>    chars: <span style="color: #d73948">Characteristics</span>,<br>    kind: <span style="color: #d73948">Kind</span>,<br>    file_shift: <span style="color: #d73948">u8</span>, <span style="color: #74747c">// lb(section_alignment) = shift</span><br>    virtual_shift: <span style="color: #d73948">u8</span>, <span style="color: #74747c">// 1 &lt;&lt; shift = section_alignment</span><br>    file_size: <span style="color: #d73948">u32</span>,<br>    virtual_size: <span style="color: #d73948">u32</span>,<br>    file_offset: <span style="color: #d73948">u32</span>,<br>    virtual_ptr: <span style="color: #d73948">u32</span>,<br>    name_offset: <span style="color: #d73948">u32</span>,<br>};</code></pre>
+      </div>
+      <figcaption>Листинг 17. Описание заголовка секции в Zig</figcaption>
+    </figure>
+    <span id="loc-9"></span>
+    <p>Таблица релокаций разбита на массив блоков релокаций, каждый из которых отвечает за одну страницу виртуальной памяти размером 4 КБ и выровнен по 32-битной границе. <a href="#relocation-bundle">Листинг 18</a> показывает заголовок блока о поправках адресов.</p>
+    <figure id="relocation-bundle">
+      <div>
+        <pre><code data-lang="zig"><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">RelocationBundle</span> <span style="color: #d73948">=</span> <span style="color: #d73948">packed</span> <span style="color: #d73948">struct</span> {<br>    load_index: <span style="color: #d73948">u16</span>,<br>    rec_count: <span style="color: #d73948">u16</span>,<br>    virtual_ptr: <span style="color: #d73948">u32</span>,<br>};</code></pre>
+      </div>
+      <figcaption>Листинг 18. Пакет с записями о релокациях</figcaption>
+    </figure>
+    <p>Сразу после структуры пакета следует массив 16-разрядных чисел, количество которых определяется полем <code>rec_count</code>. Этот механизм крайне похож на таблицу базовых перемещений из спецификации формата Portable Executable от Microsoft. 12-ти бит более чем достаточно определить поправки в области страницы памяти (область от 0..0x1000). А вид релокации, который показывает объясняет как нужно эту операцию совершить.</p>
+    <figure>
+      <div>
+        <pre><code data-lang="zig"><span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">Relocation</span> <span style="color: #d73948">=</span> <span style="color: #d73948">packed</span> <span style="color: #d73948">struct</span>(u16) {<br>    offset: <span style="color: #d73948">u12</span>,<br>    kind: <span style="color: #d73948">Kind</span>,<br>    <span style="color: #d73948">pub</span> <span style="color: #d73948">const</span> <span style="color: #4b69c6">Kind</span> <span style="color: #d73948">=</span> <span style="color: #d73948">enum</span>(u4) {<br>        <span style="color: #4b69c6">Alignment</span> <span style="color: #d73948">=</span> <span style="color: #b60157">0</span>,<br>        <span style="color: #4b69c6">Direct32</span> <span style="color: #d73948">=</span> <span style="color: #b60157">1</span>,<br>        <span style="color: #4b69c6">Direct64</span> <span style="color: #d73948">=</span> <span style="color: #b60157">2</span>,<br>        <span style="color: #74747c">/// Relative 32-bit address uses for x86 jumps or procedure calls</span><br>        <span style="color: #4b69c6">Relative32</span> <span style="color: #d73948">=</span> <span style="color: #b60157">3</span>,<br>        <span style="color: #74747c">/// AArch64 ADRP</span><br>        <span style="color: #74747c">/// 21-bit offset of the 4K page: [30:29]/[23:5]</span><br>        <span style="color: #4b69c6">Page21</span> <span style="color: #d73948">=</span> <span style="color: #b60157">4</span>,<br>        <span style="color: #74747c">/// AArch64 ADD / LDR imm12</span><br>        <span style="color: #74747c">/// The 12-bit internal offset [21:10] including page shift</span><br>        <span style="color: #4b69c6">PageOff12</span> <span style="color: #d73948">=</span> <span style="color: #b60157">5</span>,<br>        <span style="color: #74747c">/// AArch32/+Thumb2 pair uses in `MOVW`</span><br>        <span style="color: #4b69c6">Low16</span> <span style="color: #d73948">=</span> <span style="color: #b60157">6</span>,<br>        <span style="color: #74747c">/// AArch32/+Thumb2 pair uses in `MOVT`</span><br>        <span style="color: #4b69c6">High16</span> <span style="color: #d73948">=</span> <span style="color: #b60157">7</span>,<br>    };<br>};</code></pre>
+      </div>
+      <figcaption>Листинг 19. Запись о релокации</figcaption>
+    </figure>
+  </body>
+</html>

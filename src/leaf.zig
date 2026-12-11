@@ -39,6 +39,12 @@ pub const File = extern struct {
         .revision = 0,
         .build = 0,
     };
+    pub const LINKER_VERSION = Version {
+        .major = 2,
+        .minor = 0,
+        .revision = 0,
+        .build = 0
+    };
 
     pub fn testMagic(m: u32) bool {
         return m == MAGIC;
@@ -70,29 +76,32 @@ pub const ModuleFlags = packed struct(u8) {
 /// The `FILE_HEADER->loads_count` defines the count of `LOAD_HEADER` structures count which
 /// will be followed directly by the file header.
 pub const Load = extern struct {
-    cpu: Architecture,
-    abi: Abi,
-    platform: Platform,
-    platform_version: Version,
-    minimal_version: Version,
-    _reserved: u8 = 0,
+    cpu: Architecture, // 2
+    abi: Abi, // 2
+    platform: Platform, //2
+    _reserved: u16, // 2
+    platform_version: Version, // 8
+    minimal_version: Version,// 8
     base_ptr: u32, // 0 if ROM
     entry_ptr: u32, // 0 if ROM
     relocs_offset: u32, // 0 if ROM
     relocs_size: u32, // 0 if ROM
+    _padding: u64
 };
 
 pub const Architecture = enum(u16) {
     /// None flag tells that image contains untyped/undefined machine code
     /// or might contain pseudocode.
     None = 0,
-    /// Specific quantum gate set which will be read and execute by
-    /// Tsu Quantum Simulator backends
-    TsuQuantumSimulator = 1,
-    IA32 = 2,
-    IA32e = 3,
-    AArch32 = 4,
-    AArch64 = 5,
+    // CPU instruction sets
+    Ia32 = 1,
+    Ia32e = 2,
+    AArch32 = 3,
+    AArch64 = 4,
+    // Specific quantum gate set which will be read and execute by
+    // TSU Quantum Simulator backends
+    PyQ = 0xF001,
+    Qiskit = 0xF002,
 };
 
 /// Module type enum must be defined at the linkage time
@@ -153,8 +162,8 @@ pub const Tool = extern struct { name_offset: u32, version: Version };
 pub const Link = extern struct {
     /// Target version (no resource blocks like Windows)
     file_version: Version,
-    /// LEAF Format version
-    fmt_version: Version,
+    /// LEAF Linker version
+    linker_version: Version,
     /// Description string offset. String is ASCII zero terminated
     desc_offset: u32,
     /// Count of `Tool` structures
@@ -286,9 +295,9 @@ test "FILE_HEADER" {
 }
 
 test "LOAD_HEADER" {
-    //[2026-12-05T16:52:10.380Z] Running test: leaf.zig - LOAD_HEADER
+    //[2026-12-10T18:18:36.688Z] Running test: leaf.zig - LOAD_HEADER
     //1/1 leaf.test.LOAD_HEADER...
-    //leaf.Load: 0x20/32 bytes
+    //leaf.Load: 0x30/48 bytes
     //OK
     //All 1 tests passed.
     try testing.expect(is_linear(Load));
